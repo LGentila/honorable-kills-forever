@@ -14,7 +14,7 @@ local ADDON_TITLE = "Honorable Kills Forever" -- the add-on's name, the same in 
 -- Localization
 ---------------------------------------------------------------------------
 local L = {
-    TITLE          = "Honorable Kills",
+    TITLE          = "Honorable Kills", -- title of the panel and the counter
     TOTAL          = "Total",
     TODAY          = "Today",
     YESTERDAY      = "Yesterday",
@@ -210,7 +210,7 @@ local OpenOptions, RefreshOptions
 -- Helpers
 ---------------------------------------------------------------------------
 local function Print(msg)
-    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100" .. L.TITLE .. "|r" .. L.COLON .. msg)
+    DEFAULT_CHAT_FRAME:AddMessage("|cffffd100" .. ADDON_TITLE .. "|r" .. L.COLON .. msg)
 end
 
 -- "Secret" values from the modern API cannot be compared or formatted
