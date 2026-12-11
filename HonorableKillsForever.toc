@@ -2,7 +2,7 @@
 ## Title: Honorable Kills Forever
 ## Notes: Shows your honorable kills (total, today, yesterday) on the PvP window and on screen.
 ## Notes-frFR: Affiche vos victoires honorables (total, aujourd'hui, hier) sur la fenêtre JcJ et à l'écran.
-## Version: 2.1.0
+## Version: 2.2.0
 ## Category: PvP
 ## Category-frFR: JcJ
 ## IconTexture: Interface\Icons\INV_BannerPVP_02
