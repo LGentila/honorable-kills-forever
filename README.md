@@ -6,10 +6,10 @@ Honorable Kills Forever is a World of Warcraft add-on made for **World of Warcra
 
 ## Features
 
-- **Your kills on the PvP window**: lifetime total, today, yesterday and account total, displayed on the PvP tab of the character window.
+- **Your kills on the PvP window**: lifetime total, today, yesterday and account total, displayed on the PvP tab of the character window. Choose how: in a panel that you can move, or on a line under your rank points, in the same style: "Honorable Kills: 3,505 (+22)".
 - **On-screen counter**: the same numbers, visible at all times while you play. Turn it on in the options and place it wherever you like.
 - **Choose what you see**: tick the lines you want (total, today, yesterday, account), separately for the counter and for the PvP window.
-- **Account-wide total**: adds up the honorable kills of all your characters. Hover the panel or the counter to see each character's count, sorted from highest to lowest and colored by class.
+- **Account-wide total**: adds up the honorable kills of all your characters. Hover the panel, the line or the counter to see each character's count, sorted from highest to lowest and colored by class.
 - **Daily history**: each character's honorable kills are saved day by day. They are not shown yet: future versions will use them.
 - **Live updates**: the numbers update after every honorable kill, in battlegrounds or in the open world.
 - **Combat-safe**: if the game hides the numbers during combat, the add-on keeps the last values and updates as soon as combat ends.
@@ -29,9 +29,11 @@ Press Esc, click **Options**, open the **AddOns** tab and select **Honorable Kil
 
 **PvP window**
 
-- **Show the panel on the PvP window**: turns the panel on or off.
-- **Lines**: the lines the panel shows. By default, all of them.
-- To move the panel, hold Shift and drag it on the PvP window. Its position is saved.
+- **Show honorable kills on the PvP window**: turns them on or off.
+- **In a panel**: the default. To move the panel, hold Shift and drag it on the PvP window. Its position is saved.
+  - **Lines**: the lines the panel shows. By default, all of them.
+- **On a line, under the rank points**: your total, in the same style as the rank points, right below them: "Honorable Kills: 3,505". Hover the line to see each character's kills.
+  - **Add today's kills in parentheses**: "Honorable Kills: 3,505 (+22)" when you have 22 honorable kills today. On by default.
 
 **Characters on this account**
 
@@ -61,7 +63,10 @@ The folder must be named `HonorableKillsForever` exactly. A folder named after t
 ## FAQ
 
 **The panel doesn't appear on the PvP window.**
-In the options, check that **Show the panel on the PvP window** is ticked, with at least one line. Then open the PvP tab of your character window. If it still doesn't show, see **Slash commands** below.
+In the options, check that **Show honorable kills on the PvP window** is ticked, that **In a panel** is selected, and that at least one line is ticked. Then open the PvP tab of your character window. If it still doesn't show, see **Slash commands** below.
+
+**Can I see my kills without the panel?**
+Yes: in the options, select **On a line, under the rank points**. Your total then appears under your rank points, like them. The panel comes back if the PvP window has no rank points, for example if you show it on another window with `/hk attach`.
 
 **I can't find the counter.**
 In the options, tick **Show the counter on the screen**. If you still can't see it, click **Reset position**: it goes back to the left of the screen.

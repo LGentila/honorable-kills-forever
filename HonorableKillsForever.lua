@@ -1,11 +1,11 @@
 -- Honorable Kills Forever
 -- Shows honorable kills: the character's total, today, yesterday, and an
 -- account-wide total summed over every character that has logged in with
--- the add-on. They appear on a panel on the PvP window and, if the player
--- wants, on a counter that stays on the screen. The options panel sets
--- which lines each one shows. Each character's kills are also saved per
--- day. Texts follow the client language: French on frFR clients, English
--- everywhere else.
+-- the add-on. They appear on the PvP window, in a panel or on a line under
+-- the rank points, and, if the player wants, on a counter that stays on the
+-- screen. The options panel sets which lines each one shows. Each
+-- character's kills are also saved per day. Texts follow the client
+-- language: French on frFR clients, English everywhere else.
 
 local ADDON_NAME = ...
 local ADDON_TITLE = "Honorable Kills Forever" -- the add-on's name, the same in every language
@@ -33,8 +33,13 @@ local L = {
     SCREEN_HEADER  = "On-screen counter",
     SCREEN_SHOW    = "Show the counter on the screen",
     PVP_HEADER     = "PvP window",
-    PVP_SHOW       = "Show the panel on the PvP window",
-    PVP_NOTE       = "To move the panel, Shift + drag it on the PvP window.",
+    PVP_SHOW       = "Show honorable kills on the PvP window",
+    PVP_PANEL      = "In a panel",
+    PVP_NOTE       = "Move it with Shift + drag on the PvP window.",
+    PVP_LINE       = "On a line, under the rank points",
+    PVP_LINE_TIP   = "Like the rank points, just below them, for example:",
+    PVP_TODAY      = "Add today's kills in parentheses",
+    PVP_TODAY_TIP  = "For example:",
     LINES          = "Lines:",
     LOCK           = "Lock position",
     LOCK_TIP       = "Uncheck to move the counter with the mouse. It locks again when you close the options.",
@@ -99,8 +104,13 @@ if GetLocale() == "frFR" then
         SCREEN_HEADER  = "Compteur à l'écran",
         SCREEN_SHOW    = "Afficher le compteur à l'écran",
         PVP_HEADER     = "Fenêtre JcJ",
-        PVP_SHOW       = "Afficher le panneau sur la fenêtre JcJ",
-        PVP_NOTE       = "Pour déplacer le panneau : Maj + glisser sur la fenêtre JcJ.",
+        PVP_SHOW       = "Afficher les victoires honorables sur la fenêtre JcJ",
+        PVP_PANEL      = "Dans un panneau",
+        PVP_NOTE       = "Pour le déplacer : Maj + glisser sur la fenêtre JcJ.",
+        PVP_LINE       = "Sur une ligne, sous les points de rang",
+        PVP_LINE_TIP   = "Comme les points de rang, juste en dessous, par exemple :",
+        PVP_TODAY      = "Ajouter les victoires du jour entre parenthèses",
+        PVP_TODAY_TIP  = "Par exemple :",
         LINES          = "Lignes :",
         LOCK           = "Verrouiller la position",
         LOCK_TIP       = "Décochez pour déplacer le compteur avec la souris. Il se reverrouille quand vous fermez les options.",
@@ -180,12 +190,14 @@ local ROWS = {
 
 -- Display settings, the same for every character of the account. Missing
 -- values take these defaults, so settings added later need no migration.
--- The PvP panel shows everything, as before version 2.1.0, and the counter
--- is off: nothing changes for players who update.
+-- The PvP window shows the panel with everything, as before version 2.1.0,
+-- and the counter is off: nothing changes for players who update.
 local DEFAULTS = {
     pvp = {
         shown = true,
+        style = "panel", -- "panel", or "line": a line under the rank points
         rows = { lifetime = true, today = true, yesterday = true, account = true },
+        lineToday = true, -- the line adds today's kills: "3,505 (+22)"
     },
     screen = {
         shown = false,
@@ -782,13 +794,76 @@ local function Layout(f, stats)
     return shown
 end
 
+---------------------------------------------------------------------------
+-- Line under the rank points
+---------------------------------------------------------------------------
+-- Instead of the panel, the PvP window can show the kills on a line under
+-- its rank points, in the same font and colors: "Honorable Kills: 3,505",
+-- and "3,505 (+22)" with today's kills. Only WoW Forever's PvP window has
+-- rank points: on another window, the panel is shown instead.
+local LINE_GAP = 6 -- between the rank points and the line
+
+local rankLine = CreateFrame("Frame", "HonorableKillsForeverLine", UIParent)
+rankLine:Hide()
+rankLine:EnableMouse(true)
+rankLine.text = rankLine:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+rankLine.text:SetPoint("CENTER")
+
+-- The label takes the yellow of the font, and the numbers are white, as in
+-- "Rank Points: 190 / 1500".
+local function GetLineText(total, today)
+    local value = FormatNumber(total)
+    if today then
+        value = value .. " (+" .. FormatNumber(today) .. ")"
+    end
+    return L.TITLE .. L.COLON .. "|cffffffff" .. value .. "|r"
+end
+
+-- The rank points of the window the add-on is attached to, or nil.
+local function GetRankPoints()
+    local info = currentParent and currentParent.MainInfoFrame
+    local points = type(info) == "table" and info.CurrentRankProgressField
+    if type(points) == "table" and type(points.IsObjectType) == "function"
+        and points:IsObjectType("FontString") then
+        return points
+    end
+    return nil
+end
+
+-- Fills the line and puts it under the rank points. Returns false when the
+-- line is not chosen in the options, or has no rank points to go under.
+local function LayoutLine(stats)
+    local points = db and db.pvp.shown and db.pvp.style == "line" and GetRankPoints()
+    if not points then
+        rankLine:Hide()
+        return false
+    end
+    if rankLine.points ~= points then
+        local info = points:GetParent()
+        rankLine.points = points
+        rankLine:SetParent(info)
+        -- Above the window's art, as the panel.
+        rankLine:SetFrameStrata(info:GetFrameStrata())
+        rankLine:SetFrameLevel(math.min(info:GetFrameLevel() + 5, 9000))
+        rankLine:ClearAllPoints()
+        rankLine:SetPoint("TOP", points, "BOTTOM", 0, -LINE_GAP)
+        rankLine.text:SetFontObject(points:GetFontObject() or GameFontNormal)
+    end
+    local today = db.pvp.lineToday and IsUsable(stats.today) and stats.today or nil
+    rankLine.text:SetText(GetLineText(stats.lifetime, today))
+    rankLine:SetSize(math.ceil(rankLine.text:GetStringWidth()) + 4,
+        math.ceil(rankLine.text:GetStringHeight()) + 4)
+    rankLine:Show()
+    return true
+end
+
 -- True when the display is turned on in the options and, for the PvP panel,
--- attached to the PvP window.
-local function IsWanted(f)
+-- attached to the PvP window and not replaced by the line.
+local function IsWanted(f, onLine)
     if not (db and db[f.settingsKey].shown) then
         return false
     end
-    return f ~= pvpPanel or currentParent ~= nil
+    return f ~= pvpPanel or (currentParent ~= nil and not onLine)
 end
 
 local function DoUpdate()
@@ -800,13 +875,15 @@ local function DoUpdate()
             return
         end
     end
+    local onLine = LayoutLine(stats)
     for _, f in ipairs(displays) do
-        SetShown(f, IsWanted(f) and Layout(f, stats) > 0)
+        SetShown(f, IsWanted(f, onLine) and Layout(f, stats) > 0)
     end
 end
 
--- Showing a display runs Update() again from its OnShow script: the guard
--- skips that nested call, as the outer one already does the work.
+-- Showing a display, or the line, runs Update() again from its OnShow
+-- script: the guard skips that nested call, as the outer one already does
+-- the work.
 local function Update()
     if updating then
         return
@@ -877,7 +954,9 @@ local function ShowTooltip(f)
     GameTooltip:Show()
 end
 
-for _, f in ipairs(displays) do
+-- Hovering a display or the line lists each character's kills, and a right
+-- click opens the options.
+for _, f in ipairs({ pvpPanel, counter, rankLine }) do
     f:SetScript("OnShow", Update)
     f:SetScript("OnEnter", ShowTooltip)
     f:SetScript("OnLeave", function()
@@ -968,6 +1047,7 @@ local function Detach()
     currentParent, currentParentName = nil, nil
     pvpPanel:Hide()
     pvpPanel:SetParent(UIParent)
+    rankLine:Hide()
 end
 
 -- The preferred window may only be created the first time its tab is shown:
@@ -1061,12 +1141,13 @@ counter:SetScript("OnDragStop", StopScreenDrag)
 -- In the game's options, AddOns tab. Every change applies right away.
 local OPTIONS_WIDTH   = 600
 local INDENT          = 44 -- settings that depend on the box above them
+local SUB_INDENT      = 65 -- settings of a choice, aligned with its text
 local LIST_SIZE       = 7  -- characters shown at once
 local LIST_ROW_HEIGHT = 22
 local LIST_WIDTH      = 530
 
 local options = CreateFrame("Frame", "HonorableKillsForeverOptions", UIParent)
-options:SetSize(OPTIONS_WIDTH, 540)
+options:SetSize(OPTIONS_WIDTH, 600)
 options:Hide()
 options.name = ADDON_TITLE -- the panel's name in the classic options window
 local category -- the panel's category in the modern options window
@@ -1080,14 +1161,18 @@ end
 
 -- Tooltips of the options' widgets. Hooked rather than set, so that the
 -- templates keep their own scripts; the fields have names of their own for
--- the same reason.
+-- the same reason. The text can be a function, which gives it when shown.
 local function ShowWidgetTooltip(self)
-    if not self.tipText then
+    local text = self.tipText
+    if type(text) == "function" then
+        text = text()
+    end
+    if not text then
         return
     end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetText(self.tipTitle, 1, 1, 1)
-    GameTooltip:AddLine(self.tipText, nil, nil, nil, true)
+    GameTooltip:AddLine(text, nil, nil, nil, true)
     GameTooltip:Show()
 end
 
@@ -1106,28 +1191,60 @@ local function SetCheckLabel(check, text)
     check:SetHitRectInsets(0, -(check.label:GetStringWidth() + 4), 0, 0)
 end
 
-local function CreateCheckbox(text, tooltip, onClick)
-    local check = CreateFrame("CheckButton", nil, options, "UICheckButtonTemplate")
-    check:SetSize(26, 26)
-    -- The template's own label differs between game versions: use ours.
+-- The templates' own labels differ between game versions: use ours.
+local function AddCheckLabel(check, text, x, y)
     local templateText = check.Text or check.text
     if templateText then
         templateText:SetText("")
         templateText:Hide()
     end
     check.label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    check.label:SetPoint("LEFT", check, "RIGHT", 2, 1)
+    check.label:SetPoint("LEFT", check, "RIGHT", x, y)
     SetCheckLabel(check, text)
+end
+
+local function AddCheckTooltip(check, text, tooltip)
+    if tooltip then
+        check.tipTitle, check.tipText = text, tooltip
+        AddWidgetTooltip(check)
+    end
+end
+
+local function CreateCheckbox(text, tooltip, onClick)
+    local check = CreateFrame("CheckButton", nil, options, "UICheckButtonTemplate")
+    check:SetSize(26, 26)
+    AddCheckLabel(check, text, 2, 1)
     check:SetScript("OnClick", function(self)
         local checked = self:GetChecked() and true or false
         PlayCheckSound(checked)
         onClick(checked)
     end)
-    if tooltip then
-        check.tipTitle, check.tipText = text, tooltip
-        AddWidgetTooltip(check)
-    end
+    AddCheckTooltip(check, text, tooltip)
     return check
+end
+
+-- One choice among several: clicking it selects it, and RefreshOptions()
+-- unselects the others.
+local function CreateRadio(text, tooltip, onClick)
+    local radio = CreateFrame("CheckButton", nil, options, "UIRadioButtonTemplate")
+    radio:SetSize(16, 16)
+    AddCheckLabel(radio, text, 5, 0)
+    -- As tall as a check box's, to be as easy to click.
+    radio:SetHitRectInsets(0, -(radio.label:GetStringWidth() + 7), -5, -5)
+    -- Disabled, the template keeps its colors: grey the dot, as the check
+    -- boxes grey their tick.
+    radio:SetDisabledCheckedTexture("Interface\\Buttons\\UI-RadioButton")
+    local dot = radio:GetDisabledCheckedTexture()
+    if dot then
+        dot:SetTexCoord(0.25, 0.5, 0, 1)
+        dot:SetDesaturated(true)
+    end
+    radio:SetScript("OnClick", function()
+        PlayCheckSound(true)
+        onClick()
+    end)
+    AddCheckTooltip(radio, text, tooltip)
+    return radio
 end
 
 local function SetCheckEnabled(check, enabled)
@@ -1147,9 +1264,9 @@ local function CreateHeader(text, y)
 end
 
 -- One box per line of a display, side by side.
-local function CreateLineChecks(settingsKey, y)
+local function CreateLineChecks(settingsKey, x, y)
     local label = options:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    label:SetPoint("TOPLEFT", options, "TOPLEFT", INDENT, y - 7)
+    label:SetPoint("TOPLEFT", options, "TOPLEFT", x, y - 7)
     label:SetText(L.LINES)
     local checks, previous = {}, nil
     for _, row in ipairs(ROWS) do
@@ -1199,7 +1316,7 @@ local screenShow = CreateCheckbox(L.SCREEN_SHOW, nil, function(checked)
 end)
 screenShow:SetPoint("TOPLEFT", options, "TOPLEFT", 12, -92)
 
-local screenLinesLabel, screenLines = CreateLineChecks("screen", -120)
+local screenLinesLabel, screenLines = CreateLineChecks("screen", INDENT, -120)
 
 local lockCheck = CreateCheckbox(L.LOCK, L.LOCK_TIP, function(checked)
     SetScreenUnlocked(not checked)
@@ -1216,7 +1333,8 @@ resetButton:SetScript("OnClick", function()
     ApplyScreenPosition()
 end)
 
--- PvP window
+-- PvP window: the kills are shown either in the panel or on a line under
+-- the rank points. Each choice has its own settings below it.
 CreateHeader(L.PVP_HEADER, -192)
 
 local pvpShow = CreateCheckbox(L.PVP_SHOW, nil, function(checked)
@@ -1226,25 +1344,57 @@ local pvpShow = CreateCheckbox(L.PVP_SHOW, nil, function(checked)
 end)
 pvpShow:SetPoint("TOPLEFT", options, "TOPLEFT", 12, -210)
 
-local pvpLinesLabel, pvpLines = CreateLineChecks("pvp", -238)
+local function SetPvPStyle(style)
+    db.pvp.style = style
+    Update()
+    RefreshOptions()
+end
+
+-- For the tooltips: an example of the line as the PvP window shows it,
+-- below their text.
+local function GetLineExample(withToday)
+    return "\n|cffffd100" .. GetLineText(3505, withToday and 22) .. "|r"
+end
+
+local panelRadio = CreateRadio(L.PVP_PANEL, nil, function()
+    SetPvPStyle("panel")
+end)
+panelRadio:SetPoint("TOPLEFT", options, "TOPLEFT", INDENT, -241)
 
 local pvpNote = options:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-pvpNote:SetPoint("TOPLEFT", options, "TOPLEFT", INDENT, -270)
+pvpNote:SetPoint("LEFT", panelRadio.label, "RIGHT", 12, 0)
 pvpNote:SetText(L.PVP_NOTE)
+
+local pvpLinesLabel, pvpLines = CreateLineChecks("pvp", SUB_INDENT, -262)
+
+local lineRadio = CreateRadio(L.PVP_LINE, function()
+    return L.PVP_LINE_TIP .. GetLineExample(db.pvp.lineToday)
+end, function()
+    SetPvPStyle("line")
+end)
+lineRadio:SetPoint("TOPLEFT", options, "TOPLEFT", INDENT, -293)
+
+local todayCheck = CreateCheckbox(L.PVP_TODAY, function()
+    return L.PVP_TODAY_TIP .. GetLineExample(true)
+end, function(checked)
+    db.pvp.lineToday = checked
+    Update()
+end)
+todayCheck:SetPoint("TOPLEFT", options, "TOPLEFT", SUB_INDENT - 4, -314)
 
 -- Characters on this account: the deleted ones can be removed, and the ones
 -- that never fight ignored.
-CreateHeader(L.CHARACTERS, -300)
+CreateHeader(L.CHARACTERS, -358)
 
 local charactersTip = options:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-charactersTip:SetPoint("TOPLEFT", options, "TOPLEFT", 16, -318)
+charactersTip:SetPoint("TOPLEFT", options, "TOPLEFT", 16, -376)
 charactersTip:SetWidth(OPTIONS_WIDTH - 32)
 charactersTip:SetJustifyH("LEFT")
 charactersTip:SetText(L.CHARACTERS_TIP)
 
 local list = CreateFrame("Frame", nil, options)
 list:SetSize(LIST_WIDTH, LIST_SIZE * LIST_ROW_HEIGHT)
-list:SetPoint("TOPLEFT", options, "TOPLEFT", 16, -350) -- below the two lines of help
+list:SetPoint("TOPLEFT", options, "TOPLEFT", 16, -408) -- below the two lines of help
 list:EnableMouseWheel(true)
 
 local listRows = {}
@@ -1370,7 +1520,7 @@ local showIgnoredCheck = CreateCheckbox(L.SHOW_IGNORED:format(0), nil, function(
     showIgnored = checked
     RefreshCharacterList()
 end)
-showIgnoredCheck:SetPoint("TOPLEFT", options, "TOPLEFT", 12, -508)
+showIgnoredCheck:SetPoint("TOPLEFT", options, "TOPLEFT", 12, -566)
 
 RefreshCharacterList = function()
     local saved, ignored = 0, 0
@@ -1448,13 +1598,22 @@ RefreshOptions = function()
     SetCheckEnabled(lockCheck, screen.shown)
     SetEnabled(resetButton, screen.shown)
 
+    -- Each choice's settings can be changed only while it is selected.
+    local onLine = pvp.style == "line"
+    local panelSettings = pvp.shown and not onLine
     pvpShow:SetChecked(pvp.shown and true or false)
+    panelRadio:SetChecked(not onLine)
+    lineRadio:SetChecked(onLine)
+    SetCheckEnabled(panelRadio, pvp.shown)
+    SetCheckEnabled(lineRadio, pvp.shown)
     for _, check in ipairs(pvpLines) do
         check:SetChecked(pvp.rows[check.key] and true or false)
-        SetCheckEnabled(check, pvp.shown)
+        SetCheckEnabled(check, panelSettings)
     end
-    shade = pvp.shown and 1 or 0.5
+    shade = panelSettings and 1 or 0.5
     pvpLinesLabel:SetTextColor(shade, shade, shade)
+    todayCheck:SetChecked(pvp.lineToday and true or false)
+    SetCheckEnabled(todayCheck, pvp.shown and onLine)
 
     RefreshCharacterList()
 end
@@ -1464,7 +1623,7 @@ local function ResetDisplaySettings()
     if not db then
         return
     end
-    db.pvp.shown, db.pvp.rows = nil, nil
+    db.pvp.shown, db.pvp.style, db.pvp.rows, db.pvp.lineToday = nil, nil, nil, nil
     db.screen.shown, db.screen.rows = nil, nil
     ApplyDefaults(db, DEFAULTS)
     SetScreenUnlocked(false)
